@@ -1,0 +1,60 @@
+import type { Place } from "../types.js";
+
+export const mockPlaces: Place[] = [
+  {
+    id: "gangnam-station",
+    name: "강남역",
+    address: "서울 강남구 강남대로 지하396",
+    lat: 37.497942,
+    lng: 127.027621,
+    source: "server",
+  },
+  {
+    id: "jamsil-station",
+    name: "잠실역",
+    address: "서울 송파구 올림픽로 지하265",
+    lat: 37.513261,
+    lng: 127.100133,
+    source: "server",
+  },
+  {
+    id: "cityhall-station",
+    name: "시청역",
+    address: "서울 중구 세종대로 지하101",
+    lat: 37.565715,
+    lng: 126.977088,
+    source: "server",
+  },
+  {
+    id: "hongdae-station",
+    name: "홍대입구역",
+    address: "서울 마포구 양화로 지하160",
+    lat: 37.557192,
+    lng: 126.925381,
+    source: "server",
+  },
+  {
+    id: "seoul-station",
+    name: "서울역",
+    address: "서울 용산구 한강대로 405",
+    lat: 37.554722,
+    lng: 126.970833,
+    source: "server",
+  },
+  {
+    id: "sungsu-station",
+    name: "성수역",
+    address: "서울 성동구 아차산로 100",
+    lat: 37.544581,
+    lng: 127.055961,
+    source: "server",
+  },
+  {
+    id: "yeouido-station",
+    name: "여의도역",
+    address: "서울 영등포구 여의나루로 지하40",
+    lat: 37.521624,
+    lng: 126.924191,
+    source: "server",
+  },
+];

@@ -1,0 +1,14 @@
+{
+  "name": "deadline-first-map-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev:client": "pnpm --filter @deadline-first/client dev",
+    "dev:server": "pnpm --filter @deadline-first/server dev",
+    "build": "pnpm --filter @deadline-first/client build && pnpm --filter @deadline-first/server build",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  },
+  "packageManager": "pnpm@10.33.0+sha512.10568bb4a6afb58c9eb3630da90cc9516417abebd3fabbe6739f0ae795728da1491e9db5a544c76ad8eb7570f5c4bb3d6c637b2cb41bfdcdb47fa823c8649319"
+}
