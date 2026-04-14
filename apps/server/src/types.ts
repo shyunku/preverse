@@ -21,6 +21,13 @@ export type TransitRouteStep = {
   detail: string;
 };
 
+export type TransitRouteSegment = {
+  id: string;
+  type: "walk" | "subway" | "bus";
+  title: string;
+  path: Array<{ lat: number; lng: number }>;
+};
+
 export type TransitRoute = {
   id: string;
   summary: string;
@@ -29,6 +36,7 @@ export type TransitRoute = {
   transferCount: number;
   fare: number;
   path: Array<{ lat: number; lng: number }>;
+  segments: TransitRouteSegment[];
   steps: TransitRouteStep[];
   provider: "mock" | "api";
   realtimeAdjusted: boolean;

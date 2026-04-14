@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 
 const databaseUrl =
-  process.env.DATABASE_URL ?? "postgresql://deadline_user:deadline_password@localhost:5432/deadline_map";
+  process.env.DATABASE_URL ?? "postgresql://preverse_user:preverse_password@localhost:5432/preverse";
 
 export const pool = new Pool({
   connectionString: databaseUrl,

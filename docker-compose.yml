@@ -21,8 +21,8 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      PORT: ${SERVER_PORT:-4000}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-deadline_user}:${POSTGRES_PASSWORD:-deadline_password}@db:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-deadline_map}
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-preverse_user}:${POSTGRES_PASSWORD:-preverse_password}@db:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-preverse}
       REDIS_URL: redis://cache:${REDIS_PORT:-6379}
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
       ODSAY_API_KEY: ${ODSAY_API_KEY:-}
@@ -33,16 +33,16 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-deadline_map}
-      POSTGRES_USER: ${POSTGRES_USER:-deadline_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-deadline_password}
+      POSTGRES_DB: ${POSTGRES_DB:-preverse}
+      POSTGRES_USER: ${POSTGRES_USER:-preverse_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-preverse_password}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-deadline_user} -d ${POSTGRES_DB:-deadline_map}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-preverse_user} -d ${POSTGRES_DB:-preverse}"]
       interval: 5s
       timeout: 5s
       retries: 10

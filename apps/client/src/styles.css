@@ -237,6 +237,17 @@ button {
     linear-gradient(rgba(13, 91, 215, 0.08) 1px, transparent 1px),
     linear-gradient(135deg, #dce9ff, #f6f9fd);
   background-size: auto, 44px 44px, 44px 44px, auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.mock-map:active {
+  cursor: grabbing;
+}
+
+.real-map {
+  background: linear-gradient(180deg, #dfe8f2, #edf4fb);
 }
 
 .mock-marker {

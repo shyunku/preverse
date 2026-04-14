@@ -1,5 +1,5 @@
 import { distanceBetween } from "../lib/geo.js";
-import type { Place, TransitRoute, TransitRouteStep } from "../types.js";
+import type { Place, TransitRoute, TransitRouteSegment, TransitRouteStep } from "../types.js";
 
 type OdsayRouteResponse = {
   result?: {
@@ -39,11 +39,11 @@ type OdsaySubPath = {
   lane?: OdsayLane[] | OdsayLane;
   intervalTime?: number;
   startName?: string;
-  startX?: number;
-  startY?: number;
+  startX?: number | string;
+  startY?: number | string;
   endName?: string;
-  endX?: number;
-  endY?: number;
+  endX?: number | string;
+  endY?: number | string;
 };
 
 type OdsayLane = {
@@ -56,13 +56,45 @@ type OdsayLaneGraphicResponse = {
     lane?: Array<{
       section?: Array<{
         graphPos?: Array<{
-          x?: number;
-          y?: number;
+          x?: number | string;
+          y?: number | string;
         }>;
       }>;
     }>;
   };
 };
+
+function toNumber(value: number | string | undefined) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  return null;
+}
+
+function dedupePoints(points: Array<{ lat: number; lng: number }>) {
+  return points.filter((point, index, array) => {
+    if (index === 0) {
+      return true;
+    }
+
+    const previous = array[index - 1];
+    return Math.abs(previous.lat - point.lat) > 0.00001 || Math.abs(previous.lng - point.lng) > 0.00001;
+  });
+}
+
+function normalizeLaneArray(lane: OdsaySubPath["lane"]): OdsayLane[] {
+  if (!lane) {
+    return [];
+  }
+
+  return Array.isArray(lane) ? lane : [lane];
+}
 
 function buildMockSteps(summary: string, durationMinutes: number, lineName: string): TransitRouteStep[] {
   const walkIn = Math.max(4, Math.round(durationMinutes * 0.12));
@@ -74,30 +106,30 @@ function buildMockSteps(summary: string, durationMinutes: number, lineName: stri
     {
       id: `${summary}-walk-in`,
       type: "walk",
-      title: "출발지에서 정류장/역까지 이동",
+      title: "Walk to stop",
       durationMinutes: walkIn,
-      detail: "출발지 주변 진입 도보 구간",
+      detail: "First-mile walking segment",
     },
     {
       id: `${summary}-transit`,
       type: "subway",
       title: lineName,
       durationMinutes: transit,
-      detail: `${lineName} 탑승`,
+      detail: `Ride ${lineName}`,
     },
     {
       id: `${summary}-transfer`,
       type: "transfer",
-      title: "환승",
+      title: "Transfer",
       durationMinutes: transfer,
-      detail: "환승 동선 및 대기 시간 포함",
+      detail: "Transfer and wait time included",
     },
     {
       id: `${summary}-walk-out`,
       type: "walk",
-      title: "도착지까지 도보",
+      title: "Walk to destination",
       durationMinutes: walkOut,
-      detail: "하차 후 최종 도보 이동",
+      detail: "Last-mile walking segment",
     },
   ];
 }
@@ -114,6 +146,32 @@ function makeMockRoute(
   lineName: string,
   realtimeAdjusted: boolean,
 ): TransitRoute {
+  const midpoint = {
+    lat: (origin.lat + destination.lat) / 2 + 0.008,
+    lng: (origin.lng + destination.lng) / 2 - 0.01,
+  };
+
+  const segments: TransitRouteSegment[] = [
+    {
+      id: `${id}-walk-in`,
+      type: "walk",
+      title: "Walk",
+      path: [
+        { lat: origin.lat, lng: origin.lng },
+        { lat: midpoint.lat, lng: midpoint.lng },
+      ],
+    },
+    {
+      id: `${id}-transit`,
+      type: lineName.includes("bus") ? "bus" : "subway",
+      title: lineName,
+      path: [
+        { lat: midpoint.lat, lng: midpoint.lng },
+        { lat: destination.lat, lng: destination.lng },
+      ],
+    },
+  ];
+
   return {
     id,
     summary,
@@ -121,26 +179,12 @@ function makeMockRoute(
     walkingMinutes,
     transferCount,
     fare,
-    path: [
-      { lat: origin.lat, lng: origin.lng },
-      {
-        lat: (origin.lat + destination.lat) / 2 + 0.008,
-        lng: (origin.lng + destination.lng) / 2 - 0.01,
-      },
-      { lat: destination.lat, lng: destination.lng },
-    ],
+    path: dedupePoints(segments.flatMap((segment) => segment.path)),
+    segments,
     steps: buildMockSteps(summary, durationMinutes, lineName),
     provider: "mock",
     realtimeAdjusted,
   };
-}
-
-function normalizeLaneArray(lane: OdsaySubPath["lane"]): OdsayLane[] {
-  if (!lane) {
-    return [];
-  }
-
-  return Array.isArray(lane) ? lane : [lane];
 }
 
 function buildSummary(path: OdsayPath): string {
@@ -149,21 +193,21 @@ function buildSummary(path: OdsayPath): string {
     .map((subPath) => {
       const lane = normalizeLaneArray(subPath.lane)[0];
       if (subPath.trafficType === 1) {
-        return lane?.name ?? "지하철";
+        return lane?.name ?? "Subway";
       }
 
-      return lane?.busNo ?? lane?.name ?? "버스";
+      return lane?.busNo ?? lane?.name ?? "Bus";
     })
     .filter(Boolean)
     .slice(0, 3);
 
   if (labels.length > 0) {
-    return labels.join(" · ");
+    return labels.join(" / ");
   }
 
-  const firstStartStation = path.info?.firstStartStation ?? "출발";
-  const lastEndStation = path.info?.lastEndStation ?? "도착";
-  return `${firstStartStation} → ${lastEndStation}`;
+  const firstStartStation = path.info?.firstStartStation ?? "Origin";
+  const lastEndStation = path.info?.lastEndStation ?? "Destination";
+  return `${firstStartStation} -> ${lastEndStation}`;
 }
 
 function buildSteps(pathId: string, subPaths: OdsaySubPath[]): TransitRouteStep[] {
@@ -171,21 +215,21 @@ function buildSteps(pathId: string, subPaths: OdsaySubPath[]): TransitRouteStep[
     const laneLabels = normalizeLaneArray(subPath.lane)
       .map((lane) => lane.busNo ?? lane.name)
       .filter((value): value is string => Boolean(value));
-    const startName = subPath.startName ?? "출발";
-    const endName = subPath.endName ?? "도착";
+    const startName = subPath.startName ?? "Origin";
+    const endName = subPath.endName ?? "Destination";
     const stationCount = subPath.stationCount ?? 0;
     const intervalText =
       typeof subPath.intervalTime === "number" && subPath.intervalTime > 0
-        ? ` · 평균 배차 ${subPath.intervalTime}분`
+        ? `, avg interval ${subPath.intervalTime}m`
         : "";
 
     if (subPath.trafficType === 1) {
       return {
         id: `${pathId}-step-${index}`,
         type: "subway",
-        title: laneLabels[0] ?? "지하철",
+        title: laneLabels[0] ?? "Subway",
         durationMinutes: subPath.sectionTime ?? 0,
-        detail: `${startName} → ${endName} · ${stationCount}개 역${intervalText}`,
+        detail: `${startName} -> ${endName}, ${stationCount} stops${intervalText}`,
       };
     }
 
@@ -193,55 +237,41 @@ function buildSteps(pathId: string, subPaths: OdsaySubPath[]): TransitRouteStep[
       return {
         id: `${pathId}-step-${index}`,
         type: "bus",
-        title: laneLabels.join(", ") || "버스",
+        title: laneLabels.join(", ") || "Bus",
         durationMinutes: subPath.sectionTime ?? 0,
-        detail: `${startName} → ${endName} · ${stationCount}개 정류장${intervalText}`,
+        detail: `${startName} -> ${endName}, ${stationCount} stops${intervalText}`,
       };
     }
 
     return {
       id: `${pathId}-step-${index}`,
       type: "walk",
-      title: "도보 이동",
+      title: "Walk",
       durationMinutes: subPath.sectionTime ?? 0,
-      detail: `${startName} → ${endName}`,
+      detail: `${startName} -> ${endName}`,
     };
   });
 }
 
-function buildFallbackPath(origin: Place, destination: Place, subPaths: OdsaySubPath[]) {
-  const points = subPaths.flatMap((subPath) => {
-    const segment: Array<{ lat: number; lng: number }> = [];
+function getPointFromSubPath(
+  subPath: OdsaySubPath,
+  kind: "start" | "end",
+  fallback: { lat: number; lng: number },
+) {
+  const lat = toNumber(kind === "start" ? subPath.startY : subPath.endY);
+  const lng = toNumber(kind === "start" ? subPath.startX : subPath.endX);
 
-    if (typeof subPath.startY === "number" && typeof subPath.startX === "number") {
-      segment.push({ lat: subPath.startY, lng: subPath.startX });
-    }
-
-    if (typeof subPath.endY === "number" && typeof subPath.endX === "number") {
-      segment.push({ lat: subPath.endY, lng: subPath.endX });
-    }
-
-    return segment;
-  });
-
-  if (points.length >= 2) {
-    return [{ lat: origin.lat, lng: origin.lng }, ...points, { lat: destination.lat, lng: destination.lng }];
+  if (lat === null || lng === null) {
+    return fallback;
   }
 
-  return [
-    { lat: origin.lat, lng: origin.lng },
-    {
-      lat: (origin.lat + destination.lat) / 2,
-      lng: (origin.lng + destination.lng) / 2,
-    },
-    { lat: destination.lat, lng: destination.lng },
-  ];
+  return { lat, lng };
 }
 
-async function loadLanePath(mapObject: string) {
+async function loadLaneSections(mapObject: string) {
   const apiKey = process.env.ODSAY_API_KEY;
   if (!apiKey) {
-    return [];
+    return [] as Array<Array<{ lat: number; lng: number }>>;
   }
 
   const url = new URL("https://api.odsay.com/api/loadLane");
@@ -258,16 +288,86 @@ async function loadLanePath(mapObject: string) {
 
   return (
     payload.result?.lane?.flatMap((lane) =>
-      (lane.section ?? []).flatMap((section) =>
-        (section.graphPos ?? [])
-          .filter((point) => typeof point.x === "number" && typeof point.y === "number")
-          .map((point) => ({
-            lat: Number(point.y),
-            lng: Number(point.x),
-          })),
-      ),
+      (lane.section ?? [])
+        .map((section) =>
+          (section.graphPos ?? [])
+            .map((point) => {
+              const lat = toNumber(point.y);
+              const lng = toNumber(point.x);
+              if (lat === null || lng === null) {
+                return null;
+              }
+              return { lat, lng };
+            })
+            .filter((point): point is { lat: number; lng: number } => point !== null),
+        )
+        .filter((section) => section.length >= 2),
     ) ?? []
   );
+}
+
+function buildFallbackSegmentPath(
+  subPath: OdsaySubPath,
+  previousPoint: { lat: number; lng: number },
+  nextPoint: { lat: number; lng: number },
+) {
+  const start = getPointFromSubPath(subPath, "start", previousPoint);
+  const end = getPointFromSubPath(subPath, "end", nextPoint);
+  return dedupePoints([previousPoint, start, end, nextPoint]);
+}
+
+function buildRouteSegments(
+  pathId: string,
+  subPaths: OdsaySubPath[],
+  laneSections: Array<Array<{ lat: number; lng: number }>>,
+  origin: Place,
+  destination: Place,
+) {
+  let laneSectionIndex = 0;
+  const segments: TransitRouteSegment[] = [];
+
+  subPaths.forEach((subPath, index) => {
+    const previousPoint =
+      index === 0
+        ? { lat: origin.lat, lng: origin.lng }
+        : getPointFromSubPath(subPaths[index - 1], "end", { lat: origin.lat, lng: origin.lng });
+    const nextPoint =
+      index === subPaths.length - 1
+        ? { lat: destination.lat, lng: destination.lng }
+        : getPointFromSubPath(subPaths[index + 1], "start", { lat: destination.lat, lng: destination.lng });
+
+    if (subPath.trafficType === 1 || subPath.trafficType === 2) {
+      const sectionPath = laneSections[laneSectionIndex] ?? [];
+      laneSectionIndex += 1;
+      const fallbackStart = getPointFromSubPath(subPath, "start", previousPoint);
+      const fallbackEnd = getPointFromSubPath(subPath, "end", nextPoint);
+      const path =
+        sectionPath.length >= 2
+          ? dedupePoints([previousPoint, fallbackStart, ...sectionPath, fallbackEnd, nextPoint])
+          : buildFallbackSegmentPath(subPath, previousPoint, nextPoint);
+
+      segments.push({
+        id: `${pathId}-segment-${index}`,
+        type: subPath.trafficType === 1 ? "subway" : "bus",
+        title:
+          normalizeLaneArray(subPath.lane)
+            .map((lane) => lane.busNo ?? lane.name)
+            .filter((value): value is string => Boolean(value))
+            .join(", ") || (subPath.trafficType === 1 ? "Subway" : "Bus"),
+        path,
+      });
+      return;
+    }
+
+    segments.push({
+      id: `${pathId}-segment-${index}`,
+      type: "walk",
+      title: "Walk",
+      path: buildFallbackSegmentPath(subPath, previousPoint, nextPoint),
+    });
+  });
+
+  return segments;
 }
 
 async function mapOdsayPathToTransitRoute(
@@ -282,22 +382,25 @@ async function mapOdsayPathToTransitRoute(
     .filter((subPath) => subPath.trafficType === 3)
     .reduce((total, subPath) => total + (subPath.sectionTime ?? 0), 0);
 
-  let pathPoints = buildFallbackPath(origin, destination, subPaths);
+  let laneSections: Array<Array<{ lat: number; lng: number }>> = [];
 
   if (info.mapObj) {
     try {
-      const lanePoints = await loadLanePath(info.mapObj);
-      if (lanePoints.length >= 2) {
-        pathPoints = [
-          { lat: origin.lat, lng: origin.lng },
-          ...lanePoints,
-          { lat: destination.lat, lng: destination.lng },
-        ];
-      }
+      laneSections = await loadLaneSections(info.mapObj);
     } catch (error) {
       console.error("[odsay-load-lane]", error);
     }
   }
+
+  const segments = buildRouteSegments(`route-${index}`, subPaths, laneSections, origin, destination);
+  const pathPoints =
+    segments.length > 0
+      ? dedupePoints(segments.flatMap((segment) => segment.path))
+      : dedupePoints([
+          { lat: origin.lat, lng: origin.lng },
+          { lat: (origin.lat + destination.lat) / 2, lng: (origin.lng + destination.lng) / 2 },
+          { lat: destination.lat, lng: destination.lng },
+        ]);
 
   return {
     id: `route-${index}`,
@@ -307,6 +410,7 @@ async function mapOdsayPathToTransitRoute(
     transferCount: (info.busTransitCount ?? 0) + (info.subwayTransitCount ?? 0),
     fare: info.payment ?? 0,
     path: pathPoints,
+    segments,
     steps: buildSteps(`route-${index}`, subPaths),
     provider: "api",
     realtimeAdjusted:
@@ -352,7 +456,7 @@ async function fetchOdsayRoutes(origin: Place, destination: Place): Promise<Tran
 
   const paths = payload.result?.path ?? [];
   return Promise.all(
-    paths.slice(0, 3).map((path, index) => mapOdsayPathToTransitRoute(path, origin, destination, index)),
+    paths.slice(0, 3).map((routePath, index) => mapOdsayPathToTransitRoute(routePath, origin, destination, index)),
   );
 }
 
@@ -363,38 +467,38 @@ function buildMockRoutes(origin: Place, destination: Place): TransitRoute[] {
   return [
     makeMockRoute(
       "route-fastest",
-      "지하철 우선",
+      "Subway-first route",
       baseMinutes,
       Math.max(8, Math.round(baseMinutes * 0.2)),
       1,
       1450,
       origin,
       destination,
-      "2호선 급행 연계",
+      "Subway express",
       true,
     ),
     makeMockRoute(
       "route-balanced",
-      "환승 적은 경로",
+      "Low-transfer route",
       baseMinutes + 7,
       Math.max(10, Math.round(baseMinutes * 0.28)),
       0,
       1450,
       origin,
       destination,
-      "간선버스 + 지하철",
+      "Bus + subway",
       false,
     ),
     makeMockRoute(
       "route-cheap",
-      "도보 적은 경로",
+      "Walking-heavy route",
       baseMinutes + 12,
       Math.max(6, Math.round(baseMinutes * 0.14)),
       2,
       1550,
       origin,
       destination,
-      "버스 환승 중심",
+      "Multi-bus transfer",
       true,
     ),
   ];

@@ -8,7 +8,7 @@ COPY apps/client/package.json ./apps/client/package.json
 COPY apps/server/package.json ./apps/server/package.json
 RUN pnpm install --frozen-lockfile
 COPY apps/client ./apps/client
-RUN pnpm --filter @deadline-first/client build
+RUN pnpm --filter @preverse/client build
 
 FROM nginx:1.27-alpine
 COPY apps/client/nginx.conf /etc/nginx/conf.d/default.conf

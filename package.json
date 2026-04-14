@@ -1,11 +1,11 @@
 {
-  "name": "deadline-first-map-monorepo",
+  "name": "preverse",
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "dev:client": "pnpm --filter @deadline-first/client dev",
-    "dev:server": "pnpm --filter @deadline-first/server dev",
-    "build": "pnpm --filter @deadline-first/client build && pnpm --filter @deadline-first/server build",
+    "dev:client": "pnpm --filter @preverse/client dev",
+    "dev:server": "pnpm --filter @preverse/server dev",
+    "build": "pnpm --filter @preverse/client build && pnpm --filter @preverse/server build",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f"
